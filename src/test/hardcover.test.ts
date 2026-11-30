@@ -1,9 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getHardcoverToken, syncBookToHardcover } from "@/lib/hardcover";
+import {
+  getHardcoverToken,
+  normalizeHardcoverTitle,
+  syncBookToHardcover,
+  syncMissingToHardcoverWishlist,
+} from "@/lib/hardcover";
 
 function response(data: unknown) {
   return new Response(JSON.stringify({ data }), { status: 200 });
+}
+
+function catalogBook(id: number, title: string, editionId = 20, editionTitle = `${title} Italian edition`) {
+  return {
+    books_by_pk: {
+      id,
+      title,
+      editions: [
+        { id: editionId, title: editionTitle, language: { language: "Italian" } },
+        { id: editionId + 1, title: `${title} English edition`, language: { language: "English" } },
+      ],
+    },
+  };
 }
 
 describe("Hardcover API", () => {
@@ -18,10 +36,15 @@ describe("Hardcover API", () => {
     expect(getHardcoverToken()).toBe("secret-token");
   });
 
+  it("normalizes titles to lowercase without punctuation", () => {
+    expect(normalizeHardcoverTitle("L'Été — 2026!")).toBe("lété 2026");
+  });
+
   it("searches only the requested book and inserts it with the correct status and rating", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(response({ search: { results: [{ id: 123 }] } }))
+      .mockResolvedValueOnce(response(catalogBook(123, "Dune", 321)))
       .mockResolvedValueOnce(response({ me: { id: 4 } }))
       .mockResolvedValueOnce(response({ user_books: [] }))
       .mockResolvedValueOnce(response({ insert_user_book: { error: null, user_book: { id: 5 } } }));
@@ -32,7 +55,7 @@ describe("Hardcover API", () => {
       "Bearer secret-token",
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     const firstRequest = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
       query: string;
       variables: { query: string };
@@ -43,14 +66,16 @@ describe("Hardcover API", () => {
       Authorization: "Bearer secret-token",
       "Content-Type": "application/json",
     });
-    const insertRequest = JSON.parse(fetchMock.mock.calls[3]?.[1]?.body as string) as { query: string };
+    const insertRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
     expect(insertRequest.query).toContain("status_id: 3, rating: 5");
+    expect(insertRequest.query).toContain("edition_id: 321");
   });
 
   it("updates the existing book and its finish date without adding another library entry", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(response({ search: { results: [{ id: 123 }] } }))
+      .mockResolvedValueOnce(response(catalogBook(123, "Dune", 321)))
       .mockResolvedValueOnce(response({ me: { id: 4 } }))
       .mockResolvedValueOnce(response({ user_books: [{ id: 7 }] }))
       .mockResolvedValueOnce(response({ update_user_book: { error: null, user_book: { id: 7 } } }))
@@ -64,11 +89,61 @@ describe("Hardcover API", () => {
       true,
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(6);
-    const updateRequest = JSON.parse(fetchMock.mock.calls[3]?.[1]?.body as string) as { query: string };
-    expect(updateRequest.query).toContain("update_user_book(id: 7, object: { status_id: 3 })");
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    const updateRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
+    expect(updateRequest.query).toContain(
+      "update_user_book(id: 7, object: { status_id: 3, edition_id: 321 })",
+    );
     expect(updateRequest.query).not.toContain("rating:");
-    const dateRequest = JSON.parse(fetchMock.mock.calls[5]?.[1]?.body as string) as { query: string };
+    const dateRequest = JSON.parse(fetchMock.mock.calls[6]?.[1]?.body as string) as { query: string };
     expect(dateRequest.query).toContain('finished_at: "2026-03-04"');
+  });
+
+  it("skips wishlist books matched by ID or normalized main/edition title and inserts only missing books", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({
+          me: {
+            user_books: [
+              {
+                book_id: 201,
+                edition_id: 10,
+                book: { title: "Existing main" },
+                edition: { title: "Existing edition" },
+              },
+              {
+                book_id: 999,
+                edition_id: 11,
+                book: { title: "Different main" },
+                edition: { title: "Punctuation: Tale!" },
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(response({ search: { results: [{ id: 201 }] } }))
+      .mockResolvedValueOnce(response({ search: { results: [{ id: 303 }] } }))
+      .mockResolvedValueOnce(response(catalogBook(303, "Brand New", 330)))
+      .mockResolvedValueOnce(response({ insert_user_book: { error: null, user_book: { id: 15 } } }))
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await syncMissingToHardcoverWishlist(
+      [
+        { titolo: "Different local title", autore: null },
+        { titolo: "punctuation tale", autore: null },
+        { titolo: "Existing main", autore: null },
+        { titolo: "Brand New", autore: "A. Writer" },
+        { titolo: "Brand New", autore: "A. Writer" },
+      ],
+      "token",
+    );
+
+    expect(result).toEqual({ added: 1, skipped: 4 });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    const wishlistRequest = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { query: string };
+    expect(wishlistRequest.query).toContain("user_books(where: { status_id: { _eq: 1 } })");
+    const addRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
+    expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
   });
 });

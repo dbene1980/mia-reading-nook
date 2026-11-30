@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { GripVertical, Plus, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { GripVertical, Loader2, Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { BookFormDialog } from "@/components/library/book-form-dialog";
@@ -14,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { STATI, filterToRead, type Stato } from "@/lib/books";
 import { useBooks } from "@/lib/books-data";
+import { getHardcoverToken, syncMissingToHardcoverWishlist } from "@/lib/hardcover";
 import { useBookActions } from "@/lib/use-book-actions";
 import { cn } from "@/lib/utils";
 
@@ -34,10 +36,52 @@ function ToReadPage() {
   const actions = useBookActions();
   const [query, setQuery] = useState("");
   const [stato, setStato] = useState<Stato | "ALL">("ALL");
+  const [hasHardcoverToken, setHasHardcoverToken] = useState(false);
+  const [syncingHardcover, setSyncingHardcover] = useState(false);
   const list = useMemo(() => filterToRead(books, { query, stato }), [books, query, stato]);
   const scope = useMemo(() => books.filter((b) => !b.letto), [books]);
   const total = scope.length;
   const canReorder = !query.trim() && stato === "ALL";
+
+  useEffect(() => {
+    try {
+      setHasHardcoverToken(Boolean(getHardcoverToken()));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossibile leggere il token Hardcover");
+    }
+  }, []);
+
+  async function sendMissingToHardcover() {
+    let token: string;
+    try {
+      token = getHardcoverToken();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossibile leggere il token Hardcover");
+      return;
+    }
+    if (!token) {
+      setHasHardcoverToken(false);
+      toast.error("Configura il token Hardcover nelle Impostazioni");
+      return;
+    }
+
+    setSyncingHardcover(true);
+    try {
+      const { added, skipped } = await syncMissingToHardcoverWishlist(scope, token);
+      if (added === 0 && skipped === scope.length) {
+        toast.success("Tutti i libri sono già presenti nella wishlist di Hardcover");
+      } else {
+        const addedLabel = added === 1 ? "nuovo libro" : "nuovi libri";
+        toast.success(
+          `Aggiunti ${added} ${addedLabel} alla wishlist di Hardcover (${skipped} già presenti ignorati)`,
+        );
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Sincronizzazione con Hardcover non riuscita");
+    } finally {
+      setSyncingHardcover(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -48,6 +92,18 @@ function ToReadPage() {
           actions={
             <div className="flex w-full min-w-0 flex-col gap-2 min-[480px]:w-auto min-[480px]:flex-row min-[480px]:flex-wrap">
               <MissingDataButton books={scope} className="w-full min-[480px]:w-auto" />
+              {hasHardcoverToken && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void sendMissingToHardcover()}
+                  disabled={syncingHardcover || isLoading || total === 0}
+                  className="w-full min-[480px]:w-auto"
+                >
+                  {syncingHardcover && <Loader2 className="animate-spin" />}
+                  {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
+                </Button>
+              )}
               <Button onClick={actions.openNew} className="w-full min-[480px]:w-auto">
                 <Plus /> Aggiungi libro
               </Button>

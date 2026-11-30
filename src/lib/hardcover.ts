@@ -49,8 +49,35 @@ interface SearchData {
   search?: { results?: SearchResult[] };
 }
 
+interface HardcoverEdition {
+  id: number;
+  title: string | null;
+  language?: { language?: string | null } | null;
+}
+
+interface HardcoverCatalogBook {
+  id: number;
+  title: string;
+  editions?: HardcoverEdition[];
+}
+
+interface HardcoverBookData {
+  books_by_pk?: HardcoverCatalogBook | null;
+}
+
 interface CurrentUserData {
   me?: { id?: number | string };
+}
+
+interface WishlistUserBook {
+  book_id: number;
+  edition_id: number | null;
+  book?: { title?: string | null } | null;
+  edition?: { title?: string | null } | null;
+}
+
+interface WishlistData {
+  me?: { user_books?: WishlistUserBook[] };
 }
 
 interface UserBook {
@@ -77,13 +104,15 @@ function localDate(value: string) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Search and update only the single book involved in the user's action. */
-export async function syncBookToHardcover(
-  book: HardcoverBook,
-  token: string,
-  syncFinishDate = false,
-): Promise<void> {
-  const searchQuery = `${book.titolo} ${book.autore ?? ""}`.trim();
+export function normalizeHardcoverTitle(title: string) {
+  return title
+    .toLowerCase()
+    .replace(/\p{P}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function findHardcoverBookId(token: string, searchQuery: string) {
   const searchData = await graphql<SearchData>(
     token,
     `query SearchBook($query: String!) {
@@ -95,8 +124,53 @@ export async function syncBookToHardcover(
   if (!results) throw new Error("Risposta di ricerca Hardcover non valida");
   const bookId = Number(results[0]?.id);
   if (!Number.isSafeInteger(bookId) || bookId <= 0) {
-    throw new Error(`Non ho trovato "${book.titolo}" su Hardcover`);
+    throw new Error(`Non ho trovato "${searchQuery}" su Hardcover`);
   }
+  return bookId;
+}
+
+async function getHardcoverBook(token: string, bookId: number) {
+  const bookData = await graphql<HardcoverBookData>(
+    token,
+    `query HardcoverBook($bookId: Int!) {
+      books_by_pk(id: $bookId) {
+        id
+        title
+        editions {
+          id
+          title
+          language { language }
+        }
+      }
+    }`,
+    { bookId },
+  );
+  const found = bookData.books_by_pk;
+  if (!found) throw new Error(`Dettagli del libro ${bookId} non trovati su Hardcover`);
+
+  return {
+    id: found.id,
+    title: found.title,
+    italianEdition: found.editions?.find(
+      (edition) => edition.language?.language?.trim().toLowerCase() === "italian",
+    ),
+  };
+}
+
+async function findHardcoverBook(token: string, searchQuery: string) {
+  const bookId = await findHardcoverBookId(token, searchQuery);
+  return getHardcoverBook(token, bookId);
+}
+
+/** Search and update only the single book involved in the user's action. */
+export async function syncBookToHardcover(
+  book: HardcoverBook,
+  token: string,
+  syncFinishDate = false,
+): Promise<void> {
+  const searchQuery = `${book.titolo} ${book.autore ?? ""}`.trim();
+  const hardcoverBook = await findHardcoverBook(token, searchQuery);
+  const bookId = hardcoverBook.id;
 
   const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
   const userId = Number(currentUserData.me?.id);
@@ -115,12 +189,15 @@ export async function syncBookToHardcover(
   const existing = existingData.user_books[0];
   const statusId = book.letto ? 3 : 1;
   const ratingField = book.rating === null ? "" : `, rating: ${book.rating}`;
+  const editionField = hardcoverBook.italianEdition?.id
+    ? `, edition_id: ${hardcoverBook.italianEdition.id}`
+    : "";
 
   if (existing) {
     const data = await graphql<{ update_user_book: MutationResult }>(
       token,
       `mutation UpdateUserBook {
-        update_user_book(id: ${existing.id}, object: { status_id: ${statusId}${ratingField} }) {
+        update_user_book(id: ${existing.id}, object: { status_id: ${statusId}${ratingField}${editionField} }) {
           error
           user_book { id }
         }
@@ -131,7 +208,7 @@ export async function syncBookToHardcover(
     const data = await graphql<{ insert_user_book: MutationResult }>(
       token,
       `mutation InsertUserBook {
-        insert_user_book(user_book: { book_id: ${bookId}, status_id: ${statusId}${ratingField} }) {
+        insert_user_book(user_book: { book_id: ${bookId}, status_id: ${statusId}${ratingField}${editionField} }) {
           error
           user_book { id }
         }
@@ -169,15 +246,85 @@ export async function syncBookToHardcover(
       assertMutationSucceeded(data.update_user_book_read);
     } else if (finishedAt) {
       const data = await graphql<{ insert_user_book_read: MutationResult }>(
-          token,
-          `mutation InsertFinishDate {
-            insert_user_book_read(user_book_id: ${userBook.id}, user_book_read: { finished_at: "${finishedAt}" }) {
-              error
-              user_book_read { id }
-            }
-          }`,
+        token,
+        `mutation InsertFinishDate {
+          insert_user_book_read(user_book_id: ${userBook.id}, user_book_read: { finished_at: "${finishedAt}" }) {
+            error
+            user_book_read { id }
+          }
+        }`,
       );
       assertMutationSucceeded(data.insert_user_book_read);
     }
   }
+}
+
+export async function syncMissingToHardcoverWishlist(
+  books: Pick<HardcoverBook, "titolo" | "autore">[],
+  token: string,
+): Promise<{ added: number; skipped: number }> {
+  if (books.length === 0) return { added: 0, skipped: 0 };
+
+  const wishlist = await graphql<WishlistData>(
+    token,
+    `query WantToReadWishlist {
+      me {
+        user_books(where: { status_id: { _eq: 1 } }) {
+          book_id
+          edition_id
+          book { title }
+          edition { title }
+        }
+      }
+    }`,
+  );
+  if (!wishlist.me?.user_books) throw new Error("Risposta della wishlist Hardcover non valida");
+
+  const existingBookIds = new Set(wishlist.me.user_books.map((entry) => entry.book_id));
+  const existingTitles = new Set(
+    wishlist.me.user_books
+      .flatMap((entry) => [entry.book?.title, entry.edition?.title])
+      .filter((title): title is string => Boolean(title))
+      .map(normalizeHardcoverTitle)
+      .filter(Boolean),
+  );
+  let added = 0;
+  let skipped = 0;
+
+  for (const book of books) {
+    const normalizedLocalTitle = normalizeHardcoverTitle(book.titolo);
+    if (existingTitles.has(normalizedLocalTitle)) {
+      skipped++;
+      continue;
+    }
+
+    const searchQuery = `${book.titolo} ${book.autore ?? ""}`.trim();
+    const bookId = await findHardcoverBookId(token, searchQuery);
+    if (existingBookIds.has(bookId)) {
+      skipped++;
+      continue;
+    }
+
+    const found = await getHardcoverBook(token, bookId);
+    const editionField = found.italianEdition?.id ? `, edition_id: ${found.italianEdition.id}` : "";
+    const result = await graphql<{ insert_user_book: MutationResult }>(
+      token,
+      `mutation AddMissingWishlistBook {
+        insert_user_book(user_book: { book_id: ${found.id}, status_id: 1${editionField} }) {
+          error
+          user_book { id }
+        }
+      }`,
+    );
+    assertMutationSucceeded(result.insert_user_book);
+    existingBookIds.add(found.id);
+    for (const title of [found.title, found.italianEdition?.title]) {
+      if (!title) continue;
+      const normalizedTitle = normalizeHardcoverTitle(title);
+      if (normalizedTitle) existingTitles.add(normalizedTitle);
+    }
+    added++;
+  }
+
+  return { added, skipped };
 }
