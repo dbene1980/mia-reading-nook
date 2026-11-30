@@ -65,10 +65,6 @@ interface HardcoverBookData {
   books_by_pk?: HardcoverCatalogBook | null;
 }
 
-interface CurrentUserData {
-  me?: { id?: number | string } | { id?: number | string }[] | null;
-}
-
 interface WishlistUserBook {
   book_id: number;
   edition_id: number | null;
@@ -76,17 +72,13 @@ interface WishlistUserBook {
   edition?: { title?: string | null } | null;
 }
 
-interface WishlistData {
-  user_books?: WishlistUserBook[];
-}
-
 interface UserBook {
   id: number;
   user_book_reads?: { id: number }[];
 }
 
-interface UserBooksData {
-  user_books?: UserBook[];
+interface MeLibraryData<T> {
+  me?: { user_books?: T[] | null } | { user_books?: T[] | null }[] | null;
 }
 
 interface MutationResult {
@@ -98,13 +90,12 @@ function assertMutationSucceeded(result: MutationResult | null | undefined) {
   if (result.error) throw new Error(result.error);
 }
 
-function currentHardcoverUserId(data: CurrentUserData) {
+function getMeUserBooks<T>(data: MeLibraryData<T>): T[] {
   const me = Array.isArray(data.me) ? data.me[0] : data.me;
-  const userId = Number(me?.id);
-  if (!Number.isSafeInteger(userId) || userId <= 0) {
-    throw new Error("ID account non restituito da Hardcover: verifica che il token abbia lo scope read:me");
+  if (!Array.isArray(me?.user_books)) {
+    throw new Error("Hardcover non ha restituito la libreria dell'account autenticato");
   }
-  return userId;
+  return me.user_books;
 }
 
 function localDate(value: string) {
@@ -181,18 +172,16 @@ export async function syncBookToHardcover(
   const hardcoverBook = await findHardcoverBook(token, searchQuery);
   const bookId = hardcoverBook.id;
 
-  const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
-  const userId = currentHardcoverUserId(currentUserData);
-
-  const existingData = await graphql<UserBooksData>(
+  const existingData = await graphql<MeLibraryData<UserBook>>(
     token,
-    `query FindUserBook($bookId: Int!, $userId: Int!) {
-      user_books(where: { book_id: { _eq: $bookId }, user_id: { _eq: $userId } }) { id }
+    `query FindUserBook($bookId: Int!) {
+      me {
+        user_books(where: { book_id: { _eq: $bookId } }) { id }
+      }
     }`,
-    { bookId, userId },
+    { bookId },
   );
-  if (!existingData.user_books) throw new Error("Risposta della libreria Hardcover non valida");
-  const existing = existingData.user_books[0];
+  const existing = getMeUserBooks(existingData)[0];
   const statusId = book.letto ? 3 : 1;
   const ratingField = book.rating === null ? "" : `, rating: ${book.rating}`;
   const editionField = hardcoverBook.italianEdition?.id
@@ -224,18 +213,19 @@ export async function syncBookToHardcover(
   }
 
   if (syncFinishDate && book.letto) {
-    const userBookData = await graphql<UserBooksData>(
+    const userBookData = await graphql<MeLibraryData<UserBook>>(
       token,
-      `query FindReadToUpdate($bookId: Int!, $userId: Int!) {
-        user_books(where: { book_id: { _eq: $bookId }, user_id: { _eq: $userId } }) {
-          id
-          user_book_reads(order_by: { id: desc }, limit: 1) { id }
+      `query FindReadToUpdate($bookId: Int!) {
+        me {
+          user_books(where: { book_id: { _eq: $bookId } }) {
+            id
+            user_book_reads(order_by: { id: desc }, limit: 1) { id }
+          }
         }
       }`,
-      { bookId, userId },
+      { bookId },
     );
-    if (!userBookData.user_books) throw new Error("Risposta della libreria Hardcover non valida");
-    const userBook = userBookData.user_books[0];
+    const userBook = getMeUserBooks(userBookData)[0];
     if (!userBook) throw new Error(`Libro "${book.titolo}" non presente nella libreria Hardcover`);
     const readId = userBook.user_book_reads?.[0]?.id;
     const finishedAt = book.data_fine_libro ? localDate(book.data_fine_libro) : null;
@@ -271,26 +261,24 @@ export async function syncMissingToHardcoverWishlist(
 ): Promise<{ added: number; skipped: number }> {
   if (books.length === 0) return { added: 0, skipped: 0 };
 
-  const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
-  const userId = currentHardcoverUserId(currentUserData);
-
-  const wishlist = await graphql<WishlistData>(
+  const wishlist = await graphql<MeLibraryData<WishlistUserBook>>(
     token,
-    `query WantToReadWishlist($userId: Int!) {
-      user_books(where: { user_id: { _eq: $userId }, status_id: { _eq: 1 } }) {
-        book_id
-        edition_id
-        book { title }
-        edition { title }
+    `query WantToReadWishlist {
+      me {
+        user_books(where: { status_id: { _eq: 1 } }) {
+          book_id
+          edition_id
+          book { title }
+          edition { title }
+        }
       }
     }`,
-    { userId },
   );
-  if (!wishlist.user_books) throw new Error("Risposta della wishlist Hardcover non valida");
+  const wishlistBooks = getMeUserBooks(wishlist);
 
-  const existingBookIds = new Set(wishlist.user_books.map((entry) => entry.book_id));
+  const existingBookIds = new Set(wishlistBooks.map((entry) => entry.book_id));
   const existingTitles = new Set(
-    wishlist.user_books
+    wishlistBooks
       .flatMap((entry) => [entry.book?.title, entry.edition?.title])
       .filter((title): title is string => Boolean(title))
       .map(normalizeHardcoverTitle)
