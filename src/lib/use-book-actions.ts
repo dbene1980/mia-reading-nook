@@ -1,14 +1,31 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 
 import type { BookFormValues } from "@/components/library/book-form-dialog";
 import type { MarkReadValues } from "@/components/library/mark-read-dialog";
+import { getHardcoverToken, syncBookToHardcover, type HardcoverBook } from "./hardcover";
 import { nextPosition, positionUpdates, type Book } from "./books";
 import { booksQueryOptions, useBookMutations } from "./books-data";
-import { useQueryClient } from "@tanstack/react-query";
 
 function errorMessage(e: unknown) {
   return e instanceof Error ? e.message : "Operazione non riuscita";
+}
+
+function syncInBackground(book: HardcoverBook, syncFinishDate = false) {
+  let token: string;
+  try {
+    token = getHardcoverToken();
+  } catch (error) {
+    toast.error(`Impossibile leggere il token Hardcover: ${errorMessage(error)}`);
+    return;
+  }
+  if (!token) return;
+  void syncBookToHardcover(book, token, syncFinishDate)
+    .then(() => toast.success("Aggiornato su Hardcover"))
+    .catch((error: unknown) =>
+      toast.error(`Sincronizzazione Hardcover non riuscita: ${errorMessage(error)}`),
+    );
 }
 
 /** Dialog state + save handlers shared by the library pages. */
@@ -38,6 +55,22 @@ export function useBookActions() {
       try {
         if (editing) await updateBook(editing.id, values);
         else await createBook(values);
+        if (
+          !editing ||
+          values.rating !== editing.rating ||
+          values.data_fine_libro !== editing.data_fine_libro
+        ) {
+          syncInBackground(
+            {
+              titolo: values.titolo,
+              autore: values.autore,
+              letto: editing?.letto ?? false,
+              rating: values.rating,
+              data_fine_libro: values.data_fine_libro,
+            },
+            Boolean(editing && values.data_fine_libro !== editing.data_fine_libro),
+          );
+        }
         toast.success(editing ? "Modifiche salvate" : "Libro aggiunto");
         setFormOpen(false);
       } catch (e) {
@@ -65,6 +98,7 @@ export function useBookActions() {
       if (!marking) return;
       try {
         await updateBook(marking.id, { ...values, letto: true });
+        syncInBackground({ ...marking, ...values, letto: true }, true);
         toast.success(`"${marking.titolo}" spostato in Libri letti`);
         setMarking(null);
         setFormOpen(false);
@@ -83,6 +117,7 @@ export function useBookActions() {
       try {
         const all = qc.getQueryData<Book[]>(booksQueryOptions.queryKey) ?? [];
         await updateBook(book.id, { letto: false, posizione: nextPosition(all) });
+        syncInBackground({ ...book, letto: false });
         toast.success(`"${book.titolo}" riportato in Da leggere`);
       } catch (e) {
         toast.error(errorMessage(e));

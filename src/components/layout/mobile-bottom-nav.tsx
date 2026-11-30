@@ -39,19 +39,16 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
 /** Fixed bottom navigation shown only below the md breakpoint (768px). */
 export function MobileBottomNav() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const [home, toRead, read, stats, ai] = NAV_ITEMS;
 
   return (
     <nav
       aria-label="Navigazione principale"
       className="fixed inset-x-0 bottom-0 z-30 max-w-full rounded-t-2xl border-x border-t border-white/10 bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <div className="mx-auto flex h-16 max-w-md items-stretch px-1">
-        <NavLink item={home} active={pathname === home.url} />
-        <NavLink item={toRead} active={pathname === toRead.url} />
-        <NavLink item={read} active={pathname === read.url} />
-        <NavLink item={stats} active={pathname === stats.url} />
-        <NavLink item={ai} active={pathname === ai.url} />
+      <div className="mx-auto flex h-16 max-w-lg items-stretch px-1">
+        {NAV_ITEMS.map((item) => (
+          <NavLink key={item.url} item={item} active={pathname === item.url} />
+        ))}
       </div>
     </nav>
   );
