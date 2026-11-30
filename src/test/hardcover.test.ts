@@ -67,6 +67,61 @@ describe("Hardcover API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
+  it("waits for the per-minute limit to refill before sending another request", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { search: { results: [{ id: 123 }] } } }),
+          {
+            status: 200,
+            headers: {
+              "RateLimit": '"Free";r=0;t=2, "daily";r=4999;t=3600',
+              "RateLimit-Policy": '"Free";q=60;w=60;burst=10, "daily";q=5000;w=86400',
+            },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(response(catalogBook(123, "Dune", 321)))
+      .mockResolvedValueOnce(response({ me: [{ user_books: [{ id: 7 }] }] }))
+      .mockResolvedValueOnce(response({ update_user_book: { error: null, user_book: { id: 7 } } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sync = syncBookToHardcover(
+      { titolo: "Dune", autore: null, letto: false, rating: null, data_fine_libro: null },
+      "token",
+    );
+
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(sync).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("reports when Hardcover's daily API limit is exhausted", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 429,
+        headers: {
+          "RateLimit": '"daily";r=0;t=3600',
+          "RateLimit-Policy": '"Free";q=60;w=60;burst=10, "daily";q=5000;w=86400',
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      syncBookToHardcover(
+        { titolo: "Dune", autore: null, letto: false, rating: null, data_fine_libro: null },
+        "token",
+      ),
+    ).rejects.toThrow("Hai esaurito il limite giornaliero");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("searches only the requested book and inserts it with the correct status and rating", async () => {
     const fetchMock = vi
       .fn()

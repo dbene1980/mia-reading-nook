@@ -16,6 +16,56 @@ interface GraphQLResponse<T> {
 
 const MAX_RATE_LIMIT_RETRIES = 3;
 
+interface RateLimitBucket {
+  name: string;
+  parameters: Record<string, string>;
+}
+
+function parseRateLimitBuckets(header: string | null): RateLimitBucket[] {
+  if (!header) return [];
+  return header.split(",").map((entry) => {
+    const [rawName, ...rawParameters] = entry.split(";");
+    const parameters: Record<string, string> = {};
+    for (const rawParameter of rawParameters) {
+      const separator = rawParameter.indexOf("=");
+      if (separator < 0) {
+        parameters[rawParameter.trim()] = "";
+      } else {
+        parameters[rawParameter.slice(0, separator).trim()] = rawParameter
+          .slice(separator + 1)
+          .trim();
+      }
+    }
+    return {
+      name: rawName.trim().replace(/^"|"$/g, ""),
+      parameters,
+    };
+  });
+}
+
+function rateLimitWait(response: Response) {
+  const currentBuckets = parseRateLimitBuckets(response.headers.get("RateLimit"));
+  const policyBuckets = parseRateLimitBuckets(response.headers.get("RateLimit-Policy"));
+  const minutePolicy = policyBuckets.find((bucket) => bucket.parameters.burst !== undefined);
+  const minuteBucket =
+    currentBuckets.find((bucket) => bucket.name === minutePolicy?.name) ??
+    currentBuckets.find((bucket) => bucket.name.toLowerCase() !== "daily");
+  if (Number(minuteBucket?.parameters.r) !== 0) return 0;
+
+  const seconds = Number(minuteBucket?.parameters.t);
+  return Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : 0;
+}
+
+function dailyRateLimitExhausted(response: Response) {
+  const dailyBucket = parseRateLimitBuckets(response.headers.get("RateLimit")).find(
+    (bucket) => bucket.name.toLowerCase() === "daily",
+  );
+  return Number(dailyBucket?.parameters.r) === 0;
+}
+
+let hardcoverRequestQueue: Promise<void> = Promise.resolve();
+let nextHardcoverRequestAt = 0;
+
 export function normalizeHardcoverToken(token: string) {
   return token.trim().replace(/^Bearer\s+/i, "").trim();
 }
@@ -37,8 +87,24 @@ function rateLimitDelay(response: Response, retry: number) {
   return 1000 * 2 ** retry;
 }
 
-async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
-  for (let retry = 0; ; retry++) {
+async function fetchHardcover(
+  token: string,
+  query: string,
+  variables: Record<string, unknown> | undefined,
+  retry: number,
+) {
+  const previousRequest = hardcoverRequestQueue;
+  let releaseRequest = () => {};
+  hardcoverRequestQueue = new Promise<void>((resolve) => {
+    releaseRequest = () => resolve();
+  });
+  await previousRequest;
+
+  try {
+    const wait = nextHardcoverRequestAt - Date.now();
+    if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+    if (nextHardcoverRequestAt <= Date.now()) nextHardcoverRequestAt = 0;
+
     const response = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -47,12 +113,30 @@ async function graphql<T>(token: string, query: string, variables?: Record<strin
       },
       body: JSON.stringify({ query, ...(variables ? { variables } : {}) }),
     });
+    const responseTime = Date.now();
+    const retryWait = response.status === 429 ? rateLimitDelay(response, retry) : 0;
+    nextHardcoverRequestAt = Math.max(
+      nextHardcoverRequestAt,
+      responseTime + rateLimitWait(response),
+      responseTime + retryWait,
+    );
+    return response;
+  } finally {
+    releaseRequest();
+  }
+}
+
+async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
+  for (let retry = 0; ; retry++) {
+    const response = await fetchHardcover(token, query, variables, retry);
 
     if (response.status === 429) {
-      if (retry === MAX_RATE_LIMIT_RETRIES) {
-        throw new Error("Hardcover ha raggiunto il limite di richieste. Riprova tra poco.");
+      if (dailyRateLimitExhausted(response)) {
+        throw new Error("Hai esaurito il limite giornaliero dell'API Hardcover. Riprova dopo il reset.");
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, rateLimitDelay(response, retry)));
+      if (retry === MAX_RATE_LIMIT_RETRIES) {
+        throw new Error("Hardcover continua a limitare le richieste. Riprova tra poco.");
+      }
       continue;
     }
 
