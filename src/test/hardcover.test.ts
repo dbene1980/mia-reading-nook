@@ -102,24 +102,23 @@ describe("Hardcover API", () => {
   it("skips wishlist books matched by ID or normalized main/edition title and inserts only missing books", async () => {
     const fetchMock = vi
       .fn()
+      .mockResolvedValueOnce(response({ me: { id: 4 } }))
       .mockResolvedValueOnce(
         response({
-          me: {
-            user_books: [
-              {
-                book_id: 201,
-                edition_id: 10,
-                book: { title: "Existing main" },
-                edition: { title: "Existing edition" },
-              },
-              {
-                book_id: 999,
-                edition_id: 11,
-                book: { title: "Different main" },
-                edition: { title: "Punctuation: Tale!" },
-              },
-            ],
-          },
+          user_books: [
+            {
+              book_id: 201,
+              edition_id: 10,
+              book: { title: "Existing main" },
+              edition: { title: "Existing edition" },
+            },
+            {
+              book_id: 999,
+              edition_id: 11,
+              book: { title: "Different main" },
+              edition: { title: "Punctuation: Tale!" },
+            },
+          ],
         }),
       )
       .mockResolvedValueOnce(response({ search: { results: [{ id: 201 }] } }))
@@ -140,10 +139,16 @@ describe("Hardcover API", () => {
     );
 
     expect(result).toEqual({ added: 1, skipped: 4 });
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    const wishlistRequest = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { query: string };
-    expect(wishlistRequest.query).toContain("user_books(where: { status_id: { _eq: 1 } })");
-    const addRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const wishlistRequest = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string) as {
+      query: string;
+      variables: { userId: number };
+    };
+    expect(wishlistRequest.query).toContain(
+      "user_books(where: { user_id: { _eq: $userId }, status_id: { _eq: 1 } })",
+    );
+    expect(wishlistRequest.variables.userId).toBe(4);
+    const addRequest = JSON.parse(fetchMock.mock.calls[5]?.[1]?.body as string) as { query: string };
     expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
   });
 });

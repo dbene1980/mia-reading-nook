@@ -77,7 +77,7 @@ interface WishlistUserBook {
 }
 
 interface WishlistData {
-  me?: { user_books?: WishlistUserBook[] };
+  user_books?: WishlistUserBook[];
 }
 
 interface UserBook {
@@ -265,24 +265,29 @@ export async function syncMissingToHardcoverWishlist(
 ): Promise<{ added: number; skipped: number }> {
   if (books.length === 0) return { added: 0, skipped: 0 };
 
+  const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
+  const userId = Number(currentUserData.me?.id);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    throw new Error("Non è stato possibile identificare l'account Hardcover");
+  }
+
   const wishlist = await graphql<WishlistData>(
     token,
-    `query WantToReadWishlist {
-      me {
-        user_books(where: { status_id: { _eq: 1 } }) {
-          book_id
-          edition_id
-          book { title }
-          edition { title }
-        }
+    `query WantToReadWishlist($userId: Int!) {
+      user_books(where: { user_id: { _eq: $userId }, status_id: { _eq: 1 } }) {
+        book_id
+        edition_id
+        book { title }
+        edition { title }
       }
     }`,
+    { userId },
   );
-  if (!wishlist.me?.user_books) throw new Error("Risposta della wishlist Hardcover non valida");
+  if (!wishlist.user_books) throw new Error("Risposta della wishlist Hardcover non valida");
 
-  const existingBookIds = new Set(wishlist.me.user_books.map((entry) => entry.book_id));
+  const existingBookIds = new Set(wishlist.user_books.map((entry) => entry.book_id));
   const existingTitles = new Set(
-    wishlist.me.user_books
+    wishlist.user_books
       .flatMap((entry) => [entry.book?.title, entry.edition?.title])
       .filter((title): title is string => Boolean(title))
       .map(normalizeHardcoverTitle)
