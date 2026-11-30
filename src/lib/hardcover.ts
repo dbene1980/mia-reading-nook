@@ -66,7 +66,7 @@ interface HardcoverBookData {
 }
 
 interface CurrentUserData {
-  me?: { id?: number | string };
+  me?: { id?: number | string } | { id?: number | string }[] | null;
 }
 
 interface WishlistUserBook {
@@ -96,6 +96,15 @@ interface MutationResult {
 function assertMutationSucceeded(result: MutationResult | null | undefined) {
   if (!result) throw new Error("Hardcover non ha restituito l'esito della mutation");
   if (result.error) throw new Error(result.error);
+}
+
+function currentHardcoverUserId(data: CurrentUserData) {
+  const me = Array.isArray(data.me) ? data.me[0] : data.me;
+  const userId = Number(me?.id);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    throw new Error("ID account non restituito da Hardcover: verifica che il token abbia lo scope read:me");
+  }
+  return userId;
 }
 
 function localDate(value: string) {
@@ -173,10 +182,7 @@ export async function syncBookToHardcover(
   const bookId = hardcoverBook.id;
 
   const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
-  const userId = Number(currentUserData.me?.id);
-  if (!Number.isSafeInteger(userId) || userId <= 0) {
-    throw new Error("Non è stato possibile identificare l'account Hardcover");
-  }
+  const userId = currentHardcoverUserId(currentUserData);
 
   const existingData = await graphql<UserBooksData>(
     token,
@@ -266,10 +272,7 @@ export async function syncMissingToHardcoverWishlist(
   if (books.length === 0) return { added: 0, skipped: 0 };
 
   const currentUserData = await graphql<CurrentUserData>(token, "query CurrentUser { me { id } }");
-  const userId = Number(currentUserData.me?.id);
-  if (!Number.isSafeInteger(userId) || userId <= 0) {
-    throw new Error("Non è stato possibile identificare l'account Hardcover");
-  }
+  const userId = currentHardcoverUserId(currentUserData);
 
   const wishlist = await graphql<WishlistData>(
     token,

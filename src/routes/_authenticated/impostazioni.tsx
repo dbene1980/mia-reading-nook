@@ -61,8 +61,9 @@ function SettingsPage() {
                   placeholder="Incolla il tuo API token"
                 />
                 <p className="text-sm text-muted-foreground">
-                  Il token resta salvato solo in questo browser. Per cercare e aggiornare i libri, abilita i permessi
-                  Hardcover di profilo, ricerca nel catalogo e lettura/scrittura della libreria.
+                  Il token resta salvato solo in questo browser. Abilita gli scope Hardcover read:me, read:catalog,
+                  read:library e write:library per identificare l&apos;account, cercare le edizioni e aggiornare la
+                  libreria.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">

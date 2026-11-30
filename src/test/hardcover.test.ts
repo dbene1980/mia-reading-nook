@@ -102,7 +102,7 @@ describe("Hardcover API", () => {
   it("skips wishlist books matched by ID or normalized main/edition title and inserts only missing books", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(response({ me: { id: 4 } }))
+      .mockResolvedValueOnce(response({ me: [{ id: 4 }] }))
       .mockResolvedValueOnce(
         response({
           user_books: [
