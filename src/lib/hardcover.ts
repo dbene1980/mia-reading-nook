@@ -43,10 +43,12 @@ async function graphql<T>(token: string, query: string, variables?: Record<strin
 
 interface SearchResult {
   id?: number | string;
+  book_id?: number | string;
+  document?: { id?: number | string };
 }
 
 interface SearchData {
-  search?: { results?: SearchResult[] };
+  search?: { ids?: (number | string)[]; results?: SearchResult[] };
 }
 
 interface HardcoverEdition {
@@ -63,6 +65,13 @@ interface HardcoverCatalogBook {
 
 interface HardcoverBookData {
   books_by_pk?: HardcoverCatalogBook | null;
+}
+
+export class HardcoverBookNotFoundError extends Error {
+  constructor(searchQuery: string) {
+    super(`Non ho trovato "${searchQuery}" su Hardcover`);
+    this.name = "HardcoverBookNotFoundError";
+  }
 }
 
 interface WishlistUserBook {
@@ -112,21 +121,33 @@ export function normalizeHardcoverTitle(title: string) {
     .trim();
 }
 
-async function findHardcoverBookId(token: string, searchQuery: string) {
+async function searchHardcoverBookId(token: string, query: string) {
   const searchData = await graphql<SearchData>(
     token,
     `query SearchBook($query: String!) {
-      search(query: $query, query_type: "Book", per_page: 1) { results }
+      search(query: $query, query_type: "Book", per_page: 1) { ids results }
     }`,
-    { query: searchQuery },
+    { query },
   );
-  const results = searchData.search?.results;
-  if (!results) throw new Error("Risposta di ricerca Hardcover non valida");
-  const bookId = Number(results[0]?.id);
-  if (!Number.isSafeInteger(bookId) || bookId <= 0) {
-    throw new Error(`Non ho trovato "${searchQuery}" su Hardcover`);
+  const search = searchData.search;
+  if (!search) throw new Error("Risposta di ricerca Hardcover non valida");
+  const firstResult = search.results?.[0];
+  const rawBookId =
+    search.ids?.[0] ?? firstResult?.id ?? firstResult?.book_id ?? firstResult?.document?.id;
+  const bookId = Number(rawBookId);
+  return Number.isSafeInteger(bookId) && bookId > 0 ? bookId : null;
+}
+
+async function findHardcoverBookId(token: string, searchQuery: string, title: string) {
+  const bookId = await searchHardcoverBookId(token, searchQuery);
+  if (bookId !== null) return bookId;
+
+  if (title !== searchQuery) {
+    const titleMatch = await searchHardcoverBookId(token, title);
+    if (titleMatch !== null) return titleMatch;
   }
-  return bookId;
+
+  throw new HardcoverBookNotFoundError(title);
 }
 
 async function getHardcoverBook(token: string, bookId: number) {
@@ -157,8 +178,8 @@ async function getHardcoverBook(token: string, bookId: number) {
   };
 }
 
-async function findHardcoverBook(token: string, searchQuery: string) {
-  const bookId = await findHardcoverBookId(token, searchQuery);
+async function findHardcoverBook(token: string, searchQuery: string, title: string) {
+  const bookId = await findHardcoverBookId(token, searchQuery, title);
   return getHardcoverBook(token, bookId);
 }
 
@@ -169,7 +190,7 @@ export async function syncBookToHardcover(
   syncFinishDate = false,
 ): Promise<void> {
   const searchQuery = `${book.titolo} ${book.autore ?? ""}`.trim();
-  const hardcoverBook = await findHardcoverBook(token, searchQuery);
+  const hardcoverBook = await findHardcoverBook(token, searchQuery, book.titolo);
   const bookId = hardcoverBook.id;
 
   const existingData = await graphql<MeLibraryData<UserBook>>(
@@ -258,8 +279,8 @@ export async function syncBookToHardcover(
 export async function syncMissingToHardcoverWishlist(
   books: Pick<HardcoverBook, "titolo" | "autore">[],
   token: string,
-): Promise<{ added: number; skipped: number }> {
-  if (books.length === 0) return { added: 0, skipped: 0 };
+): Promise<{ added: number; skipped: number; notFound: number }> {
+  if (books.length === 0) return { added: 0, skipped: 0, notFound: 0 };
 
   const wishlist = await graphql<MeLibraryData<WishlistUserBook>>(
     token,
@@ -286,6 +307,7 @@ export async function syncMissingToHardcoverWishlist(
   );
   let added = 0;
   let skipped = 0;
+  let notFound = 0;
 
   for (const book of books) {
     const normalizedLocalTitle = normalizeHardcoverTitle(book.titolo);
@@ -295,7 +317,16 @@ export async function syncMissingToHardcoverWishlist(
     }
 
     const searchQuery = `${book.titolo} ${book.autore ?? ""}`.trim();
-    const bookId = await findHardcoverBookId(token, searchQuery);
+    let bookId: number;
+    try {
+      bookId = await findHardcoverBookId(token, searchQuery, book.titolo);
+    } catch (error) {
+      if (error instanceof HardcoverBookNotFoundError) {
+        notFound++;
+        continue;
+      }
+      throw error;
+    }
     if (existingBookIds.has(bookId)) {
       skipped++;
       continue;
@@ -322,5 +353,5 @@ export async function syncMissingToHardcoverWishlist(
     added++;
   }
 
-  return { added, skipped };
+  return { added, skipped, notFound };
 }

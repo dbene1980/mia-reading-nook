@@ -67,9 +67,20 @@ function ToReadPage() {
 
     setSyncingHardcover(true);
     try {
-      const { added, skipped } = await syncMissingToHardcoverWishlist(scope, token);
-      if (added === 0 && skipped === scope.length) {
+      const { added, skipped, notFound } = await syncMissingToHardcoverWishlist(scope, token);
+      if (added === 0 && skipped === scope.length && notFound === 0) {
         toast.success("Tutti i libri sono già presenti nella wishlist di Hardcover");
+      } else if (notFound > 0) {
+        const summary: string[] = [];
+        if (added > 0) {
+          const label = added === 1 ? "nuovo libro" : "nuovi libri";
+          summary.push(`Aggiunti ${added} ${label}`);
+        }
+        if (skipped > 0) summary.push(`${skipped} già presenti ignorati`);
+        summary.push(
+          notFound === 1 ? "1 libro non trovato su Hardcover" : `${notFound} libri non trovati su Hardcover`,
+        );
+        toast.warning(summary.join(" · "));
       } else {
         const addedLabel = added === 1 ? "nuovo libro" : "nuovi libri";
         toast.success(

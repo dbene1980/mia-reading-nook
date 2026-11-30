@@ -141,11 +141,40 @@ describe("Hardcover API", () => {
       "token",
     );
 
-    expect(result).toEqual({ added: 1, skipped: 4 });
+    expect(result).toEqual({ added: 1, skipped: 4, notFound: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(5);
     const wishlistRequest = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { query: string };
     expect(wishlistRequest.query).toContain("user_books(where: { status_id: { _eq: 1 } })");
     const addRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
+    expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
+  });
+
+  it("continues adding other books when a search has no match", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response({ me: [{ user_books: [] }] }))
+      .mockResolvedValueOnce(response({ search: { ids: [], results: [] } }))
+      .mockResolvedValueOnce(response({ search: { ids: [], results: [] } }))
+      .mockResolvedValueOnce(response({ search: { ids: [303], results: [] } }))
+      .mockResolvedValueOnce(response(catalogBook(303, "Available Book", 330)))
+      .mockResolvedValueOnce(response({ insert_user_book: { error: null, user_book: { id: 15 } } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await syncMissingToHardcoverWishlist(
+      [
+        { titolo: "Dungeon Crawler Carl", autore: "Matt Dinniman" },
+        { titolo: "Available Book", autore: null },
+      ],
+      "token",
+    );
+
+    expect(result).toEqual({ added: 1, skipped: 0, notFound: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const titleFallback = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string) as {
+      variables: { query: string };
+    };
+    expect(titleFallback.variables.query).toBe("Dungeon Crawler Carl");
+    const addRequest = JSON.parse(fetchMock.mock.calls[5]?.[1]?.body as string) as { query: string };
     expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
   });
 });
