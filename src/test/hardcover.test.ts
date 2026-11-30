@@ -27,6 +27,7 @@ function catalogBook(id: number, title: string, editionId = 20, editionTitle = `
 describe("Hardcover API", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     window.localStorage.clear();
   });
 
@@ -38,6 +39,32 @@ describe("Hardcover API", () => {
 
   it("normalizes titles to lowercase without punctuation", () => {
     expect(normalizeHardcoverTitle("L'Été — 2026!")).toBe("lété 2026");
+  });
+
+  it("retries rate-limited requests after the Retry-After delay", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 429, headers: { "Retry-After": "2" } }),
+      )
+      .mockResolvedValueOnce(response({ search: { results: [{ id: 123 }] } }))
+      .mockResolvedValueOnce(response(catalogBook(123, "Dune", 321)))
+      .mockResolvedValueOnce(response({ me: [{ user_books: [{ id: 7 }] }] }))
+      .mockResolvedValueOnce(response({ update_user_book: { error: null, user_book: { id: 7 } } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sync = syncBookToHardcover(
+      { titolo: "Dune", autore: null, letto: false, rating: null, data_fine_libro: null },
+      "token",
+    );
+
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(sync).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("searches only the requested book and inserts it with the correct status and rating", async () => {

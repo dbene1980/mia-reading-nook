@@ -14,6 +14,8 @@ interface GraphQLResponse<T> {
   errors?: { message: string }[];
 }
 
+const MAX_RATE_LIMIT_RETRIES = 3;
+
 export function normalizeHardcoverToken(token: string) {
   return token.trim().replace(/^Bearer\s+/i, "").trim();
 }
@@ -23,22 +25,45 @@ export function getHardcoverToken(): string {
   return normalizeHardcoverToken(window.localStorage.getItem(HARDCOVER_TOKEN_KEY) ?? "");
 }
 
-async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
-  const response = await fetch(API_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${normalizeHardcoverToken(token)}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ query, ...(variables ? { variables } : {}) }),
-  });
-  const result = (await response.json()) as GraphQLResponse<T>;
-  if (!response.ok) {
-    throw new Error(result.errors?.[0]?.message ?? `Hardcover ha risposto con HTTP ${response.status}`);
+function rateLimitDelay(response: Response, retry: number) {
+  const retryAfter = response.headers.get("Retry-After")?.trim();
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+
+    const retryAt = Date.parse(retryAfter);
+    if (Number.isFinite(retryAt)) return Math.max(0, retryAt - Date.now());
   }
-  if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join("; "));
-  if (!result.data) throw new Error("Risposta GraphQL di Hardcover senza dati");
-  return result.data;
+  return 1000 * 2 ** retry;
+}
+
+async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
+  for (let retry = 0; ; retry++) {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${normalizeHardcoverToken(token)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query, ...(variables ? { variables } : {}) }),
+    });
+
+    if (response.status === 429) {
+      if (retry === MAX_RATE_LIMIT_RETRIES) {
+        throw new Error("Hardcover ha raggiunto il limite di richieste. Riprova tra poco.");
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, rateLimitDelay(response, retry)));
+      continue;
+    }
+
+    const result = (await response.json()) as GraphQLResponse<T>;
+    if (!response.ok) {
+      throw new Error(result.errors?.[0]?.message ?? `Hardcover ha risposto con HTTP ${response.status}`);
+    }
+    if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join("; "));
+    if (!result.data) throw new Error("Risposta GraphQL di Hardcover senza dati");
+    return result.data;
+  }
 }
 
 interface SearchResult {
