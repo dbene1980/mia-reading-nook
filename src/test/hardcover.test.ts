@@ -66,6 +66,7 @@ describe("Hardcover API", () => {
       "Content-Type": "application/json",
     });
     const insertRequest = JSON.parse(fetchMock.mock.calls[3]?.[1]?.body as string) as { query: string };
+    expect(insertRequest.query).toContain("insert_user_book(object: { book_id: 123");
     expect(insertRequest.query).toContain("status_id: 3, rating: 5");
     expect(insertRequest.query).toContain("edition_id: 321");
   });
@@ -146,6 +147,7 @@ describe("Hardcover API", () => {
     const wishlistRequest = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { query: string };
     expect(wishlistRequest.query).toContain("user_books(where: { status_id: { _eq: 1 } })");
     const addRequest = JSON.parse(fetchMock.mock.calls[4]?.[1]?.body as string) as { query: string };
+    expect(addRequest.query).toContain("insert_user_book(object: { book_id: 303");
     expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
   });
 
@@ -175,6 +177,7 @@ describe("Hardcover API", () => {
     };
     expect(titleFallback.variables.query).toBe("Dungeon Crawler Carl");
     const addRequest = JSON.parse(fetchMock.mock.calls[5]?.[1]?.body as string) as { query: string };
+    expect(addRequest.query).toContain("insert_user_book(object: { book_id: 303");
     expect(addRequest.query).toContain("book_id: 303, status_id: 1, edition_id: 330");
   });
 });

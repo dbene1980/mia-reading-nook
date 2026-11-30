@@ -224,7 +224,7 @@ export async function syncBookToHardcover(
     const data = await graphql<{ insert_user_book: MutationResult }>(
       token,
       `mutation InsertUserBook {
-        insert_user_book(user_book: { book_id: ${bookId}, status_id: ${statusId}${ratingField}${editionField} }) {
+        insert_user_book(object: { book_id: ${bookId}, status_id: ${statusId}${ratingField}${editionField} }) {
           error
           user_book { id }
         }
@@ -337,7 +337,7 @@ export async function syncMissingToHardcoverWishlist(
     const result = await graphql<{ insert_user_book: MutationResult }>(
       token,
       `mutation AddMissingWishlistBook {
-        insert_user_book(user_book: { book_id: ${found.id}, status_id: 1${editionField} }) {
+        insert_user_book(object: { book_id: ${found.id}, status_id: 1${editionField} }) {
           error
           user_book { id }
         }
