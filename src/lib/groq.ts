@@ -307,13 +307,19 @@ export interface CoverRecognition {
   isbn: string;
 }
 
-/** Vision-capable models first: names with "vision" or "llama-4" (multimodal Llama 4). */
+// Current vision IDs from https://console.groq.com/docs/vision.
+// Keep legacy models as fallbacks, but never send images to text-only Qwen models.
+const CURRENT_VISION_MODELS = ["qwen/qwen3.8-27b", "meta-models/muse-spark-open"];
+
+/** Prefer currently documented multimodal models, then legacy vision models. */
 export function pickVisionModels(ids: string[]): string[] {
   const score = (id: string) => {
     const l = id.toLowerCase();
-    if (l.includes("vision")) return 0;
-    if (l.includes("llama-4") && l.includes("maverick")) return 1;
-    if (l.includes("llama-4")) return 2;
+    const current = CURRENT_VISION_MODELS.indexOf(l);
+    if (current >= 0) return current;
+    if (l.includes("vision") && !EXCLUDED_MODEL_PARTS.some((part) => l.includes(part))) return 2;
+    if (l.includes("llama-4") && l.includes("maverick")) return 3;
+    if (l.includes("llama-4")) return 4;
     return -1;
   };
   return ids.filter((id) => score(id) >= 0).sort((a, b) => score(a) - score(b));
@@ -339,7 +345,7 @@ export async function recognizeBookCover(imageDataUrl: string, apiKey: string): 
   if (!res.ok) throw new Error(`Impossibile recuperare i modelli Groq (${res.status}).`);
   const json = (await res.json()) as GroqModelsResponse;
   const models = pickVisionModels((json.data ?? []).filter((m) => m.active !== false).map((m) => m.id));
-  if (models.length === 0) throw new Error("Nessun modello Vision disponibile per questa Groq API Key.");
+  if (models.length === 0) throw new Error("Groq non elenca modelli compatibili con le foto per il tuo account. Controlla in Groq Console → Model Permissions che qwen/qwen3.8-27b sia abilitato.");
 
   const prompt =
     'Questa è la foto della copertina di un libro. Leggi titolo, autore e, se visibile, ISBN. Rispondi SOLO con JSON: {"titolo": "...", "autore": "...", "isbn": "..."}. Usa stringa vuota per i campi non leggibili.';
@@ -350,8 +356,9 @@ export async function recognizeBookCover(imageDataUrl: string, apiKey: string): 
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
+        ...(model === "qwen/qwen3.8-27b" ? { reasoning_effort: "none" } : {}),
         temperature: 0.1,
-        max_tokens: 300,
+        max_completion_tokens: 2048,
         response_format: { type: "json_object" },
         messages: [
           {
@@ -364,8 +371,13 @@ export async function recognizeBookCover(imageDataUrl: string, apiKey: string): 
         ],
       }),
     });
+    if (r.status === 401) throw new Error("Groq API Key non valida o scaduta. Controlla la chiave.");
     if (r.status === 429) throw new Error("Limite richieste Groq raggiunto. Riprova tra qualche secondo.");
     if (!r.ok) {
+      if (r.status === 403) {
+        last = "Accesso ai modelli per le foto negato da Groq. Controlla in Groq Console → Model Permissions che qwen/qwen3.8-27b sia abilitato.";
+        continue;
+      }
       last = `Errore Groq (${r.status}): ${await r.text()}`;
       continue;
     }

@@ -41,3 +41,4 @@ use the editor.
 
 - Brand marks (logo, Ex Libris seal, star ornaments) live in `src/components/brand/`; the single source icon is `public/icon.svg`, and favicon/PWA PNGs are rendered from it with `rsvg-convert` — redraw once, regenerate the rest.
 - Home-screen install is manifest-only (`public/manifest.webmanifest` + head links in `__root.tsx`); no service worker, since offline was not requested.
+- Cover recognition selects active, documented Groq multimodal IDs before legacy vision models; never treat all Qwen models as vision-capable, since text-only models reject images.
