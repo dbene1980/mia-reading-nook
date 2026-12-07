@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedConsigliAiRouteImport } from './routes/_authenticated/consigli-ai'
 import { Route as AuthenticatedDaLeggereRouteImport } from './routes/_authenticated/da-leggere'
+import { Route as AuthenticatedImpostazioniRouteImport } from './routes/_authenticated/impostazioni'
 import { Route as AuthenticatedLibriLettiRouteImport } from './routes/_authenticated/libri-letti'
 import { Route as AuthenticatedStatisticheRouteImport } from './routes/_authenticated/statistiche'
 
@@ -30,11 +32,22 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConsigliAiRoute = AuthenticatedConsigliAiRouteImport.update({
+  id: '/consigli-ai',
+  path: '/consigli-ai',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDaLeggereRoute = AuthenticatedDaLeggereRouteImport.update({
   id: '/da-leggere',
   path: '/da-leggere',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedImpostazioniRoute =
+  AuthenticatedImpostazioniRouteImport.update({
+    id: '/impostazioni',
+    path: '/impostazioni',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedLibriLettiRoute = AuthenticatedLibriLettiRouteImport.update({
   id: '/libri-letti',
   path: '/libri-letti',
@@ -50,13 +63,17 @@ const AuthenticatedStatisticheRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
+  '/consigli-ai': typeof AuthenticatedConsigliAiRoute
   '/da-leggere': typeof AuthenticatedDaLeggereRoute
+  '/impostazioni': typeof AuthenticatedImpostazioniRoute
   '/libri-letti': typeof AuthenticatedLibriLettiRoute
   '/statistiche': typeof AuthenticatedStatisticheRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/consigli-ai': typeof AuthenticatedConsigliAiRoute
   '/da-leggere': typeof AuthenticatedDaLeggereRoute
+  '/impostazioni': typeof AuthenticatedImpostazioniRoute
   '/libri-letti': typeof AuthenticatedLibriLettiRoute
   '/statistiche': typeof AuthenticatedStatisticheRoute
   '/': typeof AuthenticatedIndexRoute
@@ -65,21 +82,39 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/consigli-ai': typeof AuthenticatedConsigliAiRoute
   '/_authenticated/da-leggere': typeof AuthenticatedDaLeggereRoute
+  '/_authenticated/impostazioni': typeof AuthenticatedImpostazioniRoute
   '/_authenticated/libri-letti': typeof AuthenticatedLibriLettiRoute
   '/_authenticated/statistiche': typeof AuthenticatedStatisticheRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/da-leggere' | '/libri-letti' | '/statistiche'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/consigli-ai'
+    | '/da-leggere'
+    | '/impostazioni'
+    | '/libri-letti'
+    | '/statistiche'
   fileRoutesByTo: FileRoutesByTo
-  to: '/auth' | '/da-leggere' | '/libri-letti' | '/statistiche' | '/'
+  to:
+    | '/auth'
+    | '/consigli-ai'
+    | '/da-leggere'
+    | '/impostazioni'
+    | '/libri-letti'
+    | '/statistiche'
+    | '/'
   id:
     | '__root__'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/consigli-ai'
     | '/_authenticated/da-leggere'
+    | '/_authenticated/impostazioni'
     | '/_authenticated/libri-letti'
     | '/_authenticated/statistiche'
     | '/_authenticated/'
@@ -113,11 +148,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/consigli-ai': {
+      id: '/_authenticated/consigli-ai'
+      path: '/consigli-ai'
+      fullPath: '/consigli-ai'
+      preLoaderRoute: typeof AuthenticatedConsigliAiRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/da-leggere': {
       id: '/_authenticated/da-leggere'
       path: '/da-leggere'
       fullPath: '/da-leggere'
       preLoaderRoute: typeof AuthenticatedDaLeggereRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/impostazioni': {
+      id: '/_authenticated/impostazioni'
+      path: '/impostazioni'
+      fullPath: '/impostazioni'
+      preLoaderRoute: typeof AuthenticatedImpostazioniRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/libri-letti': {
@@ -138,14 +187,18 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedConsigliAiRoute: typeof AuthenticatedConsigliAiRoute
   AuthenticatedDaLeggereRoute: typeof AuthenticatedDaLeggereRoute
+  AuthenticatedImpostazioniRoute: typeof AuthenticatedImpostazioniRoute
   AuthenticatedLibriLettiRoute: typeof AuthenticatedLibriLettiRoute
   AuthenticatedStatisticheRoute: typeof AuthenticatedStatisticheRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedConsigliAiRoute: AuthenticatedConsigliAiRoute,
   AuthenticatedDaLeggereRoute: AuthenticatedDaLeggereRoute,
+  AuthenticatedImpostazioniRoute: AuthenticatedImpostazioniRoute,
   AuthenticatedLibriLettiRoute: AuthenticatedLibriLettiRoute,
   AuthenticatedStatisticheRoute: AuthenticatedStatisticheRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

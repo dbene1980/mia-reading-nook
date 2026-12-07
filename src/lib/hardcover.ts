@@ -37,7 +37,7 @@ function parseRateLimitBuckets(header: string | null): RateLimitBucket[] {
       }
     }
     return {
-      name: rawName.trim().replace(/^"|"$/g, ""),
+      name: (rawName ?? "").trim().replace(/^"|"$/g, ""),
       parameters,
     };
   });
@@ -46,13 +46,13 @@ function parseRateLimitBuckets(header: string | null): RateLimitBucket[] {
 function rateLimitWait(response: Response) {
   const currentBuckets = parseRateLimitBuckets(response.headers.get("RateLimit"));
   const policyBuckets = parseRateLimitBuckets(response.headers.get("RateLimit-Policy"));
-  const minutePolicy = policyBuckets.find((bucket) => bucket.parameters.burst !== undefined);
+  const minutePolicy = policyBuckets.find((bucket) => bucket.parameters["burst"] !== undefined);
   const minuteBucket =
     currentBuckets.find((bucket) => bucket.name === minutePolicy?.name) ??
     currentBuckets.find((bucket) => bucket.name.toLowerCase() !== "daily");
-  if (Number(minuteBucket?.parameters.r) !== 0) return 0;
+  if (Number(minuteBucket?.parameters["r"]) !== 0) return 0;
 
-  const seconds = Number(minuteBucket?.parameters.t);
+  const seconds = Number(minuteBucket?.parameters["t"]);
   return Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : 0;
 }
 
@@ -60,7 +60,7 @@ function dailyRateLimitExhausted(response: Response) {
   const dailyBucket = parseRateLimitBuckets(response.headers.get("RateLimit")).find(
     (bucket) => bucket.name.toLowerCase() === "daily",
   );
-  return Number(dailyBucket?.parameters.r) === 0;
+  return Number(dailyBucket?.parameters["r"]) === 0;
 }
 
 let hardcoverRequestQueue: Promise<void> = Promise.resolve();

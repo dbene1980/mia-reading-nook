@@ -298,3 +298,79 @@ export async function fetchBookDetails(titolo: string, autore: string): Promise<
 
   return { coverUrl, pagine };
 }
+
+/* ---------- Riconoscimento da foto copertina (Groq Vision) ---------- */
+
+export interface CoverRecognition {
+  titolo: string;
+  autore: string;
+  isbn: string;
+}
+
+/** Vision-capable models first: names with "vision" or "llama-4" (multimodal Llama 4). */
+export function pickVisionModels(ids: string[]): string[] {
+  const score = (id: string) => {
+    const l = id.toLowerCase();
+    if (l.includes("vision")) return 0;
+    if (l.includes("llama-4") && l.includes("maverick")) return 1;
+    if (l.includes("llama-4")) return 2;
+    return -1;
+  };
+  return ids.filter((id) => score(id) >= 0).sort((a, b) => score(a) - score(b));
+}
+
+/** Parses the model answer into { titolo, autore, isbn }, tolerating code fences. */
+export function parseCoverRecognition(raw: string): CoverRecognition {
+  const cleaned = raw.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new Error("Risposta non valida dal riconoscimento.");
+  const obj = JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  return { titolo: str(obj["titolo"]), autore: str(obj["autore"]), isbn: str(obj["isbn"]).replace(/[^0-9Xx]/g, "") };
+}
+
+/** Sends a base64 JPEG data URL to a Groq Vision model and returns the recognised book. */
+export async function recognizeBookCover(imageDataUrl: string, apiKey: string): Promise<CoverRecognition> {
+  const res = await fetch("https://api.groq.com/openai/v1/models", {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
+  if (res.status === 401) throw new Error("Groq API Key non valida o scaduta. Controlla la chiave.");
+  if (!res.ok) throw new Error(`Impossibile recuperare i modelli Groq (${res.status}).`);
+  const json = (await res.json()) as GroqModelsResponse;
+  const models = pickVisionModels((json.data ?? []).filter((m) => m.active !== false).map((m) => m.id));
+  if (models.length === 0) throw new Error("Nessun modello Vision disponibile per questa Groq API Key.");
+
+  const prompt =
+    'Questa è la foto della copertina di un libro. Leggi titolo, autore e, se visibile, ISBN. Rispondi SOLO con JSON: {"titolo": "...", "autore": "...", "isbn": "..."}. Usa stringa vuota per i campi non leggibili.';
+  let last = "";
+  for (const model of models) {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: 300,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: prompt },
+              { type: "image_url", image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+      }),
+    });
+    if (r.status === 429) throw new Error("Limite richieste Groq raggiunto. Riprova tra qualche secondo.");
+    if (!r.ok) {
+      last = `Errore Groq (${r.status}): ${await r.text()}`;
+      continue;
+    }
+    const data = (await r.json()) as GroqResponse;
+    return parseCoverRecognition(data.choices?.[0]?.message?.content ?? "");
+  }
+  throw new Error(last || "Riconoscimento non riuscito.");
+}

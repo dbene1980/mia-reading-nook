@@ -195,7 +195,7 @@ function ApiKeyPanel({ onSaved }: { onSaved: () => void }) {
 
 function ConsigliAiPage() {
   const { books } = useBooks();
-  const { create } = useBookMutations();
+  const { createBook } = useBookMutations();
 
   const readBooks = useMemo(
     () =>
@@ -264,7 +264,7 @@ function ConsigliAiPage() {
         prev.map((c) => (c.titolo === card.titolo ? { ...c, adding: true } : c)),
       );
       try {
-        await create.mutateAsync({
+        await createBook({
           titolo: card.titolo,
           autore: card.autore,
           descrizione: card.descrizione,
@@ -288,7 +288,7 @@ function ConsigliAiPage() {
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [create],
+    [createBook],
   );
 
   return (

@@ -8,6 +8,7 @@ import { BookFormDialog } from "@/components/library/book-form-dialog";
 import { EmptyState } from "@/components/library/empty-state";
 import { MissingDataButton } from "@/components/library/missing-data-button";
 import { MarkReadDialog } from "@/components/library/mark-read-dialog";
+import { PhotoAddButton } from "@/components/library/photo-add-button";
 import { PageHeader } from "@/components/library/page-header";
 import { SortableBookList } from "@/components/library/sortable-book-list";
 import { Button } from "@/components/ui/button";
@@ -115,6 +116,7 @@ function ToReadPage() {
                   {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
                 </Button>
               )}
+              <PhotoAddButton onRecognized={actions.openWithValues} className="w-full min-[480px]:w-auto" />
               <Button onClick={actions.openNew} className="w-full min-[480px]:w-auto">
                 <Plus /> Aggiungi libro
               </Button>
@@ -213,6 +215,7 @@ function ToReadPage() {
         open={actions.formOpen}
         onOpenChange={actions.setFormOpen}
         book={actions.editing}
+        initial={actions.initial}
         onSave={actions.save}
         onDelete={actions.remove}
         onSaveCover={actions.saveCover}

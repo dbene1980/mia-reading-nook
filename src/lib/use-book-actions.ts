@@ -35,13 +35,21 @@ export function useBookActions() {
   const [editing, setEditing] = useState<Book | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [marking, setMarking] = useState<Book | null>(null);
+  const [initial, setInitial] = useState<Partial<BookFormValues> | null>(null);
 
   return {
     editing,
     formOpen,
     marking,
+    initial,
     openNew: () => {
+      setInitial(null);
       setEditing(null);
+      setFormOpen(true);
+    },
+    openWithValues: (values: Partial<BookFormValues>) => {
+      setEditing(null);
+      setInitial(values);
       setFormOpen(true);
     },
     openEdit: (book: Book) => {

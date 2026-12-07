@@ -58,6 +58,8 @@ interface BookFormDialogProps {
   onMarkRead?: (book: Book) => void;
   /** Save a cover picked from the automatic search right away (existing books only). */
   onSaveCover?: (book: Book, url: string) => Promise<void> | void;
+  /** Prefilled values for a new book (e.g. recognised from a cover photo). */
+  initial?: Partial<BookFormValues> | null;
 }
 
 const NONE = "__none__";
@@ -80,6 +82,7 @@ export function BookFormDialog({
   onDelete,
   onMarkRead,
   onSaveCover,
+  initial,
 }: BookFormDialogProps) {
   const [titolo, setTitolo] = useState("");
   const [autore, setAutore] = useState("");
@@ -95,17 +98,17 @@ export function BookFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTitolo(book?.titolo ?? "");
-    setAutore(book?.autore ?? "");
-    setStato(book?.stato ?? NONE);
+    setTitolo(book?.titolo ?? initial?.titolo ?? "");
+    setAutore(book?.autore ?? initial?.autore ?? "");
+    setStato(book?.stato ?? initial?.stato ?? NONE);
     setTipo(book?.tipo ?? NONE);
-    setDescrizione(book?.descrizione ?? "");
+    setDescrizione(book?.descrizione ?? initial?.descrizione ?? "");
     setNote(book?.note ?? "");
-    setCover(book?.copertina_url ?? "");
-    setPagine(book?.pagine ? String(book.pagine) : "");
+    setCover(book?.copertina_url ?? initial?.copertina_url ?? "");
+    setPagine(book?.pagine ? String(book.pagine) : initial?.pagine ? String(initial.pagine) : "");
     setRating(book?.rating ?? null);
     setDataFine(book?.data_fine_libro ? toLocalInputValue(new Date(book.data_fine_libro)) : "");
-  }, [open, book]);
+  }, [open, book, initial]);
 
   const isRead = Boolean(book?.letto);
 
