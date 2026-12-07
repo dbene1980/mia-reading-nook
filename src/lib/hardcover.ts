@@ -115,11 +115,12 @@ async function fetchHardcover(
     });
     const responseTime = Date.now();
     const retryWait = response.status === 429 ? rateLimitDelay(response, retry) : 0;
-    nextHardcoverRequestAt = Math.max(
-      nextHardcoverRequestAt,
-      responseTime + rateLimitWait(response),
-      responseTime + retryWait,
-    );
+    // Only schedule a pause when Hardcover asked for one; otherwise a stale timestamp
+    // would make the next request wait for no reason.
+    const pause = Math.max(rateLimitWait(response), retryWait);
+    if (pause > 0) {
+      nextHardcoverRequestAt = Math.max(nextHardcoverRequestAt, responseTime + pause);
+    }
     return response;
   } finally {
     releaseRequest();
