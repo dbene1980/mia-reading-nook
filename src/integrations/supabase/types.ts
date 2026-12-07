@@ -33,6 +33,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           autore?: string | null
           copertina_url?: string | null
