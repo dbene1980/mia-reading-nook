@@ -70,7 +70,7 @@ export function GoogleBooksSearch({ onPick }: GoogleBooksSearchProps) {
 
       {results && results.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          Risultati da {source === "openlibrary" ? "Open Library" : "Google Books"}
+          Risultati da {source === "apple" ? "Apple Books" : source === "openlibrary" ? "Open Library" : "Google Books"}
         </p>
       )}
 

@@ -37,26 +37,28 @@ describe("Open Library search", () => {
 describe("Book search fallback", () => {
   const ol = [{ id: "ol", titolo: "Da Open Library", autore: null, descrizione: null, copertina_url: null }];
 
-  it("uses Open Library when Google Books is rate-limited", async () => {
+  it("uses Open Library when Apple Books is rate-limited", async () => {
     const out = await searchBooks("x", undefined, {
-      google: async () => {
-        throw new Error("Google Books ha ricevuto troppe ricerche");
+      apple: async () => {
+        throw new Error("Apple Books ha ricevuto troppe ricerche");
       },
+      google: async () => [],
       openLibrary: async () => ol,
     });
     expect(out).toEqual({ source: "openlibrary", results: ol });
   });
 
-  it("does not call Open Library when Google Books answers", async () => {
+  it("does not call Open Library when Apple Books finds results", async () => {
     let olCalls = 0;
     const out = await searchBooks("x", undefined, {
+      apple: async () => ol,
       google: async () => [],
       openLibrary: async () => {
         olCalls++;
         return ol;
       },
     });
-    expect(out.source).toBe("google");
+    expect(out.source).toBe("apple");
     expect(olCalls).toBe(0);
   });
 });
