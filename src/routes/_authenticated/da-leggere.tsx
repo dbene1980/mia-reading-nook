@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { BookFormDialog } from "@/components/library/book-form-dialog";
 import { EmptyState } from "@/components/library/empty-state";
+import { ExportToReadButton } from "@/components/library/export-to-read-button";
 import { MissingDataButton } from "@/components/library/missing-data-button";
 import { MarkReadDialog } from "@/components/library/mark-read-dialog";
 import { PhotoAddButton } from "@/components/library/photo-add-button";
@@ -27,6 +28,8 @@ export const Route = createFileRoute("/_authenticated/da-leggere")({
       { name: "description", content: "I libri che ti aspettano, in ordine di priorità, con ricerca e filtri." },
       { property: "og:title", content: "Da leggere · La Libreria di Daniele" },
       { property: "og:description", content: "I libri che ti aspettano, con ricerca e filtri per stato." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ToReadPage,
@@ -103,6 +106,7 @@ function ToReadPage() {
           title="Da leggere"
           actions={
             <div className="flex w-full min-w-0 flex-col gap-2 min-[480px]:w-auto min-[480px]:flex-row min-[480px]:flex-wrap">
+              <ExportToReadButton books={books} isLoading={isLoading} />
               <MissingDataButton books={scope} className="w-full min-[480px]:w-auto" />
               {hasHardcoverToken && (
                 <Button

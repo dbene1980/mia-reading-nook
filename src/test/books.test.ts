@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   booksToCsv,
+  toReadToCsv,
   computeStats,
   filterRead,
   filterToRead,
@@ -122,6 +123,16 @@ describe("CSV export", () => {
   it("escapes commas and quotes", () => {
     const csv = booksToCsv([book({ id: "x", titolo: 'Il "nome", della rosa' })]);
     expect(csv.split("\r\n")[1]).toContain('"Il ""nome"", della rosa"');
+  });
+
+  it("exports only unread titles and authors in priority order", () => {
+    const csv = toReadToCsv([
+      book({ titolo: 'Il "nome", della rosa', autore: "Umberto Eco", posizione: 2 }),
+      book({ titolo: "Già letto", letto: true, posizione: 0 }),
+      book({ titolo: "Dune", autore: null, posizione: 1 }),
+    ]);
+    expect(csv).toBe('Titolo,Autore\r\nDune,\r\n"Il ""nome"", della rosa",Umberto Eco');
+    expect(toReadToCsv([])).toBe("Titolo,Autore");
   });
 });
 

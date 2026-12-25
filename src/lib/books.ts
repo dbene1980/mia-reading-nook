@@ -196,6 +196,14 @@ export function booksToCsv(books: Book[]) {
   return [header, ...rows].join("\r\n");
 }
 
+/** Complete unread list, in priority order, with just the fields needed to search a catalogue. */
+export function toReadToCsv(books: Book[]) {
+  const rows = filterToRead(books, { query: "", stato: "ALL" }).map((b) =>
+    [csvCell(b.titolo), csvCell(b.autore)].join(","),
+  );
+  return ["Titolo,Autore", ...rows].join("\r\n");
+}
+
 /** Value for <input type="datetime-local"> in the user's local time. */
 export function toLocalInputValue(date: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
