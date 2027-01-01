@@ -25,7 +25,7 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="px-3 py-5">
-        <Link to="/" className="flex items-center gap-2.5" onClick={() => setOpenMobile(false)}>
+        <Link to="/da-leggere" className="flex items-center gap-2.5" onClick={() => setOpenMobile(false)}>
           <BrandLogo className={collapsed ? "size-8" : "size-11"} />
           {!collapsed && (
             <span className="grid gap-1 leading-none">

@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SidebarInset className="min-w-0 max-w-full bg-transparent">
           <header className="sticky top-0 z-20 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b-[1.5px] border-line/60 bg-background/85 px-3 backdrop-blur sm:gap-3 sm:px-6">
             <SidebarTrigger className="hidden md:inline-flex" />
-            <Link to="/" className="flex min-w-0 items-center gap-2 md:hidden">
+            <Link to="/da-leggere" className="flex min-w-0 items-center gap-2 md:hidden">
               <BrandLogo className="size-8" />
               <span className="truncate font-display text-sm font-semibold leading-none tracking-wide">
                 La Libreria di Daniele
