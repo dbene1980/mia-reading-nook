@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { GripVertical, Loader2, Plus, Search } from "lucide-react";
+import { Camera, ChevronDown, GripVertical, Loader2, MoreHorizontal, Plus, Search, WandSparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ import { PhotoAddButton } from "@/components/library/photo-add-button";
 import { PageHeader } from "@/components/library/page-header";
 import { SortableBookList } from "@/components/library/sortable-book-list";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { STATI, filterToRead, type Stato } from "@/lib/books";
@@ -105,25 +106,56 @@ function ToReadPage() {
           eyebrow={`${total} in attesa`}
           title="Da leggere"
           actions={
-            <div className="flex w-full min-w-0 flex-col gap-2 min-[480px]:w-auto min-[480px]:flex-row min-[480px]:flex-wrap">
-              <ExportToReadButton books={books} isLoading={isLoading} />
-              <MissingDataButton books={scope} className="w-full min-[480px]:w-auto" />
-              {hasHardcoverToken && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void sendMissingToHardcover()}
-                  disabled={syncingHardcover || isLoading || total === 0}
-                  className="w-full min-[480px]:w-auto"
-                >
-                  {syncingHardcover && <Loader2 className="animate-spin" />}
-                  {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
-                </Button>
-              )}
-              <PhotoAddButton onRecognized={actions.openWithValues} className="w-full min-[480px]:w-auto" />
-              <Button onClick={actions.openNew} className="w-full min-[480px]:w-auto">
-                <Plus /> Aggiungi libro
-              </Button>
+            <div className="flex w-full min-w-0 items-center gap-2 min-[480px]:w-auto">
+              <PhotoAddButton
+                onRecognized={actions.openWithValues}
+                renderTrigger={(choosePhoto, step) => (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button disabled={Boolean(step)} className="shrink-0">
+                        {step ? <Loader2 className="animate-spin" /> : <Plus />}
+                        {step ? "Riconoscimento foto..." : "Aggiungi libro"}
+                        <ChevronDown className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-60">
+                      <DropdownMenuItem onSelect={actions.openNew} className="min-h-11">
+                        <Search /> Cerca o inserisci
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={choosePhoto} className="min-h-11">
+                        <Camera /> Da foto
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              />
+              <MissingDataButton
+                books={scope}
+                renderTrigger={(start, running, missing) => (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="icon" aria-label="Altre opzioni" className="shrink-0">
+                        {running || syncingHardcover ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+                      <ExportToReadButton books={books} isLoading={isLoading} menuItem />
+                      <DropdownMenuItem onSelect={start} disabled={running || isLoading} className="min-h-11">
+                        <WandSparkles /> Completa dati mancanti {missing > 0 && `(${missing})`}
+                      </DropdownMenuItem>
+                      {hasHardcoverToken && (
+                        <DropdownMenuItem
+                          onSelect={() => void sendMissingToHardcover()}
+                          disabled={syncingHardcover || isLoading || total === 0}
+                          className="min-h-11"
+                        >
+                          {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              />
             </div>
           }
         />

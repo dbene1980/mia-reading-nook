@@ -1,5 +1,5 @@
 import { Camera, Loader2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,11 @@ import { compressImage } from "@/lib/image-compress";
 interface Props {
   onRecognized: (values: Partial<BookFormValues>) => void;
   className?: string;
+  renderTrigger?: (choosePhoto: () => void, step: string | null) => ReactNode;
 }
 
 /** "Da foto": camera capture → Groq Vision → iTunes/Open Library details → prefilled form. */
-export function PhotoAddButton({ onRecognized, className }: Props) {
+export function PhotoAddButton({ onRecognized, className, renderTrigger }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<string | null>(null);
 
@@ -65,10 +66,10 @@ export function PhotoAddButton({ onRecognized, className }: Props) {
           if (f) void handle(f);
         }}
       />
-      <Button type="button" variant="outline" disabled={Boolean(step)} onClick={() => input.current?.click()} className={className}>
+      {renderTrigger ? renderTrigger(() => input.current?.click(), step) : <Button type="button" variant="outline" disabled={Boolean(step)} onClick={() => input.current?.click()} className={className}>
         {step ? <Loader2 className="animate-spin" /> : <Camera />}
         {step ?? "Da foto"}
-      </Button>
+      </Button>}
     </>
   );
 }

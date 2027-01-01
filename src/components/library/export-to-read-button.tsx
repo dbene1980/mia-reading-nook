@@ -2,9 +2,10 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toReadToCsv, type Book } from "@/lib/books";
 
-export function ExportToReadButton({ books, isLoading }: { books: Book[]; isLoading: boolean }) {
+export function ExportToReadButton({ books, isLoading, menuItem = false }: { books: Book[]; isLoading: boolean; menuItem?: boolean }) {
   function exportList() {
     const count = books.filter((book) => !book.letto).length;
     if (count === 0) {
@@ -22,6 +23,12 @@ export function ExportToReadButton({ books, isLoading }: { books: Book[]; isLoad
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
     toast.success(`Esportati ${count} libri da leggere`);
   }
+
+  if (menuItem) return (
+    <DropdownMenuItem onSelect={exportList} disabled={isLoading} className="min-h-11">
+      <Download /> Esporta lista da leggere
+    </DropdownMenuItem>
+  );
 
   return (
     <Button

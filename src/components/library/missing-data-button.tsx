@@ -1,5 +1,5 @@
 import { Loader2, WandSparkles } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,11 @@ import { useBookMutations } from "@/lib/books-data";
 const DELAY_MS = 3000;
 
 /** Bulk "Completa dati mancanti": fills only empty author/description/pages/cover fields. */
-export function MissingDataButton({ books, className }: { books: Book[]; className?: string }) {
+export function MissingDataButton({ books, className, renderTrigger }: {
+  books: Book[];
+  className?: string;
+  renderTrigger?: (start: () => void, running: boolean, missing: number) => ReactNode;
+}) {
   const { fillEmptyFields } = useBookMutations();
   const [open, setOpen] = useState(false);
   const [running, setRunning] = useState(false);
@@ -70,7 +74,7 @@ export function MissingDataButton({ books, className }: { books: Book[]; classNa
 
   return (
     <>
-      <Button
+      {renderTrigger ? renderTrigger(() => void start(), running, missing) : <Button
         variant="outline"
         onClick={() => void start()}
         disabled={running}
@@ -79,7 +83,7 @@ export function MissingDataButton({ books, className }: { books: Book[]; classNa
         {running ? <Loader2 className="animate-spin" /> : <WandSparkles />}
         Completa dati mancanti
         {missing > 0 && <span className="tabular-nums text-muted-foreground">({missing})</span>}
-      </Button>
+      </Button>}
 
       <Dialog
         open={open}
