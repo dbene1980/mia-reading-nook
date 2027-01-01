@@ -9,6 +9,7 @@ import {
   type AppleBookResult,
 } from "./apple-books";
 import type { Book } from "./books";
+import { searchGoogleBooks, type GoogleBookResult } from "./google-books";
 import {
   OpenLibraryRateLimitError,
   searchOpenLibraryDetails,
@@ -78,10 +79,11 @@ export function isRateLimitError(e: unknown) {
 
 interface Engines {
   apple: (titolo: string, autore: string | null, signal?: AbortSignal) => Promise<AppleBookResult[]>;
+  google?: (query: string, signal?: AbortSignal) => Promise<GoogleBookResult[]>;
   openLibrary: (titolo: string, autore: string | null, signal?: AbortSignal) => Promise<OpenLibraryDetails[]>;
 }
 
-const defaultEngines: Engines = { apple: searchAppleBooks, openLibrary: searchOpenLibraryDetails };
+const defaultEngines: Engines = { apple: searchAppleBooks, openLibrary: searchOpenLibraryDetails, google: searchGoogleBooks };
 
 /**
  * Looks up the fields the book is missing. Apple Books is asked only when author,
@@ -118,17 +120,39 @@ export async function lookupMissingData(
   let ol: OpenLibraryDetails | null = null;
   if (stillMissing.length > 0) {
     try {
-      const results = await engines.openLibrary(book.titolo, autore ?? apple?.autore ?? null, signal);
-      ol = pickBestMatch(results, book.titolo, autore ?? apple?.autore) ?? results[0] ?? null;
+      const searchAuthor = autore ?? apple?.autore ?? null;
+      let results = await engines.openLibrary(book.titolo, searchAuthor, signal);
+      ol = (stillMissing.includes("pagine")
+        ? pickBestMatch(results.filter((r) => r.pagine && r.pagine > 0), book.titolo, searchAuthor)
+        : null) ?? pickBestMatch(results, book.titolo, searchAuthor);
+      // An author filter can exclude other editions with the page count.
+      if (searchAuthor && (!ol || (stillMissing.includes("pagine") && !ol.pagine))) {
+        results = await engines.openLibrary(book.titolo, null, signal);
+        const match = pickBestMatch(results.filter((r) => r.pagine && r.pagine > 0), book.titolo, searchAuthor)
+          ?? pickBestMatch(results, book.titolo, searchAuthor);
+        if (match) ol = { ...match, ...ol, pagine: ol?.pagine ?? match.pagine };
+      }
     } catch (e) {
       if ((e as Error | null)?.name === "AbortError") throw e;
       errors.push(e);
     }
   }
 
-  // Both sources failed: report it, so it counts as an error and not as "not found".
-  if (!apple && !ol && errors.length > 0) throw errors.find(isRateLimitError) ?? errors[0];
-  return fillOnlyEmpty(book, combineSources(apple, ol));
+  const patch = fillOnlyEmpty(book, combineSources(apple, ol));
+  // Apple does not expose pages; Google is an additional source when OL has none.
+  if (needed.includes("pagine") && !patch.pagine && engines.google) {
+    try {
+      signal?.throwIfAborted();
+      const results = await engines.google(book.titolo, signal);
+      const match = pickBestMatch(results.filter((r) => r.pagine && r.pagine > 0), book.titolo, autore ?? apple?.autore);
+      if (match?.pagine) patch.pagine = match.pagine;
+    } catch (e) {
+      if ((e as Error | null)?.name === "AbortError") throw e;
+      errors.push(e);
+    }
+  }
+  if (!apple && !ol && Object.keys(patch).length === 0 && errors.length > 0) throw errors.find(isRateLimitError) ?? errors[0];
+  return patch;
 }
 
 /* ---------- Bulk "Completa dati mancanti" ---------- */

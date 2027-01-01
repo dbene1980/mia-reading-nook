@@ -2,6 +2,7 @@
 
 export interface GoogleBookResult {
   id: string;
+  pagine?: number | null;
   titolo: string;
   autore: string | null;
   descrizione: string | null;
@@ -17,6 +18,7 @@ interface RawVolume {
     subtitle?: string;
     authors?: string[];
     description?: string;
+    pageCount?: number;
     imageLinks?: { thumbnail?: string; smallThumbnail?: string };
   };
 }
@@ -55,6 +57,7 @@ export function parseGoogleBooksResponse(json: unknown): GoogleBookResult[] {
       titolo: info.subtitle ? `${title}: ${info.subtitle.trim()}` : title,
       autore: authors.length ? authors.join(", ") : null,
       descrizione: description || null,
+      pagine: typeof info.pageCount === "number" && info.pageCount > 0 ? Math.round(info.pageCount) : null,
       copertina_url: normalizeCoverUrl(info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail),
     });
     if (out.length >= GOOGLE_BOOKS_MAX_RESULTS) break;

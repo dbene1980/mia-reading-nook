@@ -18,6 +18,7 @@ describe("Google Books search", () => {
       items: [
         vol(1, {
           title: "Il nome della rosa",
+          pageCount: 512,
           authors: ["Umberto Eco", "Altro"],
           description: "<p>Un <b>giallo</b> medievale.</p>",
           imageLinks: { thumbnail: "http://books.google.com/x?id=1&edge=curl&zoom=1" },
@@ -26,6 +27,7 @@ describe("Google Books search", () => {
     });
     expect(r).toEqual({
       id: "v1",
+      pagine: 512,
       titolo: "Il nome della rosa",
       autore: "Umberto Eco, Altro",
       descrizione: "Un giallo medievale.",

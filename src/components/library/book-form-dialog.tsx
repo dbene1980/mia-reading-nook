@@ -158,6 +158,7 @@ export function BookFormDialog({
                 setAutore(r.autore ?? "");
                 setDescrizione(r.descrizione ?? "");
                 setCover(r.copertina_url ?? "");
+                setPagine((current) => current.trim() || (r.pagine ? String(r.pagine) : ""));
               }}
             />
           )}

@@ -24,7 +24,7 @@ export function buildOpenLibraryUrl(query: string) {
   const params = new URLSearchParams({
     q: query.trim(),
     limit: String(OPEN_LIBRARY_MAX_RESULTS),
-    fields: "key,title,subtitle,author_name,cover_i,first_sentence",
+    fields: "key,title,subtitle,author_name,cover_i,first_sentence,number_of_pages_median",
   });
   return `https://openlibrary.org/search.json?${params.toString()}`;
 }
@@ -43,6 +43,7 @@ export function parseOpenLibraryResponse(json: unknown): GoogleBookResult[] {
       titolo: doc.subtitle ? `${title}: ${doc.subtitle.trim()}` : title,
       autore: author || null,
       descrizione: sentence?.trim() || null,
+      pagine: typeof doc.number_of_pages_median === "number" && doc.number_of_pages_median > 0 ? Math.round(doc.number_of_pages_median) : null,
       copertina_url: openLibraryCoverUrl(doc.cover_i),
     });
     if (out.length >= OPEN_LIBRARY_MAX_RESULTS) break;

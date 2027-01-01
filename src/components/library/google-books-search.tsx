@@ -1,9 +1,10 @@
 import { BookOpen, Loader2, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { searchBooks, type BookSearchSource } from "@/lib/book-search";
+import { lookupMissingData } from "@/lib/book-enrich";
 import type { GoogleBookResult } from "@/lib/google-books";
 
 interface GoogleBooksSearchProps {
@@ -14,12 +15,40 @@ export function GoogleBooksSearch({ onPick }: GoogleBooksSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GoogleBookResult[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [source, setSource] = useState<BookSearchSource | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  async function pick(result: GoogleBookResult) {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setSelecting(true);
+    setError(null);
+    let chosen = result;
+    try {
+      if (!result.pagine) {
+        const extra = await lookupMissingData(result, ctrl.signal);
+        chosen = { ...result, ...extra };
+      }
+    } catch (e) {
+      if (ctrl.signal.aborted || (e as Error | null)?.name === "AbortError") return;
+      // Keep the found book usable even when supplementary catalogues are offline.
+    } finally {
+      if (abortRef.current === ctrl) setSelecting(false);
+    }
+    if (ctrl.signal.aborted) return;
+    setPickedId(result.id);
+    onPick(chosen);
+    if (!chosen.pagine) setError("Libro trovato, ma il numero di pagine non è disponibile nei cataloghi: puoi inserirlo manualmente.");
+  }
+
   async function run() {
+    if (loading || selecting) return;
     const q = query.trim();
     if (!q) return;
     abortRef.current?.abort();
@@ -57,10 +86,12 @@ export function GoogleBooksSearch({ onPick }: GoogleBooksSearchProps) {
           }}
           className="min-w-0 flex-1"
         />
-        <Button type="button" variant="secondary" className="w-full min-[480px]:w-auto" onClick={() => void run()} disabled={loading || !query.trim()}>
+        <Button type="button" variant="secondary" className="w-full min-[480px]:w-auto" onClick={() => void run()} disabled={loading || selecting || !query.trim()}>
           {loading ? <Loader2 className="animate-spin" /> : <Search />} Cerca
         </Button>
       </div>
+
+      {selecting && <p role="status" className="text-sm text-muted-foreground">Cerco il numero di pagine…</p>}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -80,10 +111,8 @@ export function GoogleBooksSearch({ onPick }: GoogleBooksSearchProps) {
             <li key={r.id}>
               <button
                 type="button"
-                onClick={() => {
-                  setPickedId(r.id);
-                  onPick(r);
-                }}
+                disabled={selecting || loading}
+                onClick={() => void pick(r)}
                 className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors hover:bg-accent ${
                   pickedId === r.id ? "border-primary bg-accent" : "border-transparent"
                 }`}

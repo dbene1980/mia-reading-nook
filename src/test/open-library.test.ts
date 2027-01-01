@@ -9,15 +9,17 @@ describe("Open Library search", () => {
     expect(url.origin + url.pathname).toBe("https://openlibrary.org/search.json");
     expect(url.searchParams.get("q")).toBe("il nome della rosa");
     expect(url.searchParams.get("limit")).toBe("5");
+    expect(url.searchParams.get("fields")).toContain("number_of_pages_median");
   });
 
   it("maps title, first author and cover_i to the cover URL", () => {
     const [r] = parseOpenLibraryResponse({
-      docs: [{ key: "/works/OL1W", title: "Il nome della rosa", author_name: ["Umberto Eco", "Altro"], cover_i: 12345 }],
+      docs: [{ key: "/works/OL1W", title: "Il nome della rosa", author_name: ["Umberto Eco", "Altro"], cover_i: 12345, number_of_pages_median: 512 }],
     });
     expect(r).toMatchObject({
       titolo: "Il nome della rosa",
       autore: "Umberto Eco",
+      pagine: 512,
       copertina_url: "https://covers.openlibrary.org/b/id/12345-M.jpg",
     });
   });
