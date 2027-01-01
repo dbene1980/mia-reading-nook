@@ -37,6 +37,19 @@ describe("Hardcover API", () => {
     expect(getHardcoverToken()).toBe("secret-token");
   });
 
+  it("explains that the token must be replaced when Hardcover answers 401", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("Unauthorized", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      syncBookToHardcover(
+        { titolo: "Dune", autore: null, letto: false, rating: null, data_fine_libro: null },
+        "expired",
+      ),
+    ).rejects.toThrow(/rifiutato il token/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("normalizes titles to lowercase without punctuation", () => {
     expect(normalizeHardcoverTitle("L'Été — 2026!")).toBe("lété 2026");
   });

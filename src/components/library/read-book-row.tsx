@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { Book } from "@/lib/books";
 
 import { BookCover } from "./book-cover";
+import { BookQuickActions } from "./book-quick-actions";
 import { TipoBadge } from "./book-badges";
 import { StarRating } from "./star-rating";
 
@@ -63,6 +64,7 @@ export function ReadBookRow({ book, onEdit, onUnread, index = 0 }: ReadBookRowPr
             >
               <Undo2 /> <span className="hidden sm:inline">Da leggere</span>
             </Button>
+            <BookQuickActions book={book} variant="row" />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">

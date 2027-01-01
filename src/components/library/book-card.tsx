@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 import { BookCover } from "./book-cover";
 import { StatoBadge, TipoBadge } from "./book-badges";
+import { BookQuickActions } from "./book-quick-actions";
 
 interface BookCardProps {
   book: Book;
@@ -101,20 +102,23 @@ export function BookCard({ book, onOpen, index = 0, handle }: BookCardProps) {
           </div>
         </div>
       </button>
-      <button
-        type="button"
-        onClick={() => void handleCopy()}
-        aria-label={`Copia titolo e autore di "${book.titolo}"`}
-        title="Copia titolo e autore"
-        className={cn(
-          "mt-2 mr-2 inline-flex size-7 shrink-0 cursor-pointer self-start items-center justify-center rounded-xl border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 min-[480px]:mt-2.5 min-[480px]:mr-2.5",
-          copied
-            ? "border-gold bg-gold/15 text-gold"
-            : "border-line/60 bg-surface/60 text-muted-foreground hover:border-gold hover:bg-gold/10 hover:text-gold",
-        )}
-      >
-        {copied ? <Check className="size-3.5" /> : <Magnet className="size-3.5" />}
-      </button>
+      <div className="mt-2 mr-2 flex shrink-0 flex-col gap-1.5 self-start min-[480px]:mt-2.5 min-[480px]:mr-2.5">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          aria-label={`Copia titolo e autore di "${book.titolo}"`}
+          title="Copia titolo e autore"
+          className={cn(
+            "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+            copied
+              ? "border-gold bg-gold/15 text-gold"
+              : "border-line/60 bg-surface/60 text-muted-foreground hover:border-gold hover:bg-gold/10 hover:text-gold",
+          )}
+        >
+          {copied ? <Check className="size-3.5" /> : <Magnet className="size-3.5" />}
+        </button>
+        <BookQuickActions book={book} variant="card" />
+      </div>
       {handle}
     </div>
   );

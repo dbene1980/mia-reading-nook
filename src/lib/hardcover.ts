@@ -127,6 +127,16 @@ async function fetchHardcover(
   }
 }
 
+/** Hardcover rejected the token: it is wrong, expired or lacks the needed permissions. */
+export class HardcoverAuthError extends Error {
+  constructor() {
+    super(
+      "Hardcover ha rifiutato il token: è scaduto, non valido o senza i permessi necessari. Creane uno nuovo su Hardcover e salvalo nelle Impostazioni.",
+    );
+    this.name = "HardcoverAuthError";
+  }
+}
+
 async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
   for (let retry = 0; ; retry++) {
     const response = await fetchHardcover(token, query, variables, retry);
@@ -141,7 +151,14 @@ async function graphql<T>(token: string, query: string, variables?: Record<strin
       continue;
     }
 
-    const result = (await response.json()) as GraphQLResponse<T>;
+    if (response.status === 401 || response.status === 403) throw new HardcoverAuthError();
+
+    let result: GraphQLResponse<T>;
+    try {
+      result = (await response.json()) as GraphQLResponse<T>;
+    } catch {
+      throw new Error(`Hardcover ha risposto con HTTP ${response.status}`);
+    }
     if (!response.ok) {
       throw new Error(result.errors?.[0]?.message ?? `Hardcover ha risposto con HTTP ${response.status}`);
     }

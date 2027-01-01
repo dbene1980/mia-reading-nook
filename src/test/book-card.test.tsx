@@ -11,6 +11,8 @@ vi.mock("sonner", () => ({
   },
 }));
 
+vi.mock("@/components/library/book-quick-actions", () => ({ BookQuickActions: () => null }));
+
 function makeBook(overrides: Partial<Book> = {}): Book {
   return {
     id: "b1",

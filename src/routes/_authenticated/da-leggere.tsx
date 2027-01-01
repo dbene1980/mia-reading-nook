@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Camera, ChevronDown, GripVertical, Loader2, MoreHorizontal, Plus, Search, WandSparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Camera, ChevronDown, GripVertical, Loader2, MoreHorizontal, Plus, RefreshCw, Search, WandSparkles } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/layout/app-shell";
@@ -39,22 +39,14 @@ export const Route = createFileRoute("/_authenticated/da-leggere")({
 function ToReadPage() {
   const { books, isLoading } = useBooks();
   const actions = useBookActions();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [stato, setStato] = useState<Stato | "ALL">("ALL");
-  const [hasHardcoverToken, setHasHardcoverToken] = useState(false);
   const [syncingHardcover, setSyncingHardcover] = useState(false);
   const list = useMemo(() => filterToRead(books, { query, stato }), [books, query, stato]);
   const scope = useMemo(() => books.filter((b) => !b.letto), [books]);
   const total = scope.length;
   const canReorder = !query.trim() && stato === "ALL";
-
-  useEffect(() => {
-    try {
-      setHasHardcoverToken(Boolean(getHardcoverToken()));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Impossibile leggere il token Hardcover");
-    }
-  }, []);
 
   async function sendMissingToHardcover() {
     let token: string;
@@ -65,8 +57,9 @@ function ToReadPage() {
       return;
     }
     if (!token) {
-      setHasHardcoverToken(false);
-      toast.error("Configura il token Hardcover nelle Impostazioni");
+      toast.error("Per usare Hardcover salva il tuo token nelle Impostazioni", {
+        action: { label: "Impostazioni", onClick: () => void navigate({ to: "/impostazioni" }) },
+      });
       return;
     }
 
@@ -143,15 +136,13 @@ function ToReadPage() {
                       <DropdownMenuItem onSelect={start} disabled={running || isLoading} className="min-h-11">
                         <WandSparkles /> Completa dati mancanti {missing > 0 && `(${missing})`}
                       </DropdownMenuItem>
-                      {hasHardcoverToken && (
-                        <DropdownMenuItem
-                          onSelect={() => void sendMissingToHardcover()}
-                          disabled={syncingHardcover || isLoading || total === 0}
-                          className="min-h-11"
-                        >
-                          {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
-                        </DropdownMenuItem>
-                      )}
+                      <DropdownMenuItem
+                        onSelect={() => void sendMissingToHardcover()}
+                        disabled={syncingHardcover || isLoading || total === 0}
+                        className="min-h-11"
+                      >
+                        <RefreshCw /> {syncingHardcover ? "Invio a Hardcover..." : "Invia mancanti a Hardcover"}
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
